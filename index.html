@@ -165,6 +165,19 @@ textarea:focus,input:focus,select:focus{border-color:var(--pink);outline:none}
 .lock{margin-top:12px;border-radius:10px;padding:10px 12px;font-size:13px;background:rgba(255,46,138,.1);border:1px solid rgba(255,46,138,.35);color:var(--pink-2)}
 .install{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--pink);border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:13px}
 .install p{margin:0;flex:1;min-width:0}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--line);flex:none;margin:0 9px}
+.dot.on{background:var(--ok);box-shadow:0 0 0 4px rgba(61,220,151,.18)}
+.dot.wait{background:var(--warn);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.35}}
+.qrbox{background:#fff;border-radius:12px;padding:12px;width:min(260px,100%);margin:0 auto}
+.qrbox img{display:block;width:100%;height:auto;aspect-ratio:1}
+.steps-qr{margin:14px 0 0;padding-left:20px;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.steps-qr b{color:var(--fg);font-weight:500}
+.auto{background:var(--bg);border:1px solid var(--pink);border-radius:12px;padding:14px;margin-bottom:14px}
+.auto-state{display:flex;flex-direction:column;gap:2px}
+.auto-state b{font-size:16px}
+.auto-state span{font-size:13px;color:var(--muted);font-family:var(--mono)}
+.pill.nowa,.pill.err{color:#ff6b6b;border-color:rgba(255,107,107,.4)}
 
 /* Barra fixa do celular */
 .mbar{display:none}
@@ -307,8 +320,47 @@ textarea:focus,input:focus,select:focus{border-color:var(--pink);outline:none}
 
     <!-- 4. Disparo -->
     <div class="col sticky">
+      <section class="panel" aria-labelledby="hcx">
+        <div class="panel-h"><span class="dot" id="connDot"></span><h2 id="hcx">Conexão do WhatsApp</h2><span class="sub" id="connState">desconectado</span></div>
+        <div id="connSetup">
+          <label class="label" for="srvUrl">Endereço do servidor</label>
+          <input type="text" id="srvUrl" placeholder="https://seu-servidor.com" autocomplete="off" spellcheck="false">
+          <label class="label mt" for="srvKey">Chave de acesso</label>
+          <input type="text" id="srvKey" placeholder="cole a chave que o servidor mostrou" autocomplete="off" spellcheck="false">
+          <div class="row mt"><button class="btn primary" id="btnConnect" type="button">Conectar</button></div>
+        </div>
+        <div id="connQR" hidden>
+          <div class="qrbox"><img id="qrImg" alt="QR Code para conectar o WhatsApp"></div>
+          <ol class="steps-qr">
+            <li>Abra o WhatsApp no celular da conta que vai disparar</li>
+            <li>Toque em <b>Aparelhos conectados</b> e depois em <b>Conectar aparelho</b></li>
+            <li>Aponte a câmera para este QR Code</li>
+          </ol>
+        </div>
+        <div id="connOK" hidden>
+          <div class="next-who"><div class="avatar" style="border-color:var(--ok);color:var(--ok)">✓</div>
+            <div style="min-width:0"><div class="who-name" id="connName">Conectado</div><div class="who-phone" id="connPhone"></div></div></div>
+        </div>
+        <p class="note mt" id="connMsg" hidden></p>
+        <div class="row mt" id="connActs" hidden>
+          <button class="btn small ghost danger" id="btnLogout" type="button">Desconectar número</button>
+          <button class="btn small ghost" id="btnChangeSrv" type="button">Trocar servidor</button>
+        </div>
+      </section>
+
       <section class="panel" aria-labelledby="h3c">
         <div class="panel-h"><span class="step">4</span><h2 id="h3c">Disparo</h2><span class="sub" id="paceSub"></span></div>
+        <div class="auto" id="autoBox" hidden>
+          <span class="label">Disparo automático</span>
+          <div class="auto-state"><b id="autoTitle">Pronto para disparar</b><span id="autoNote"></span></div>
+          <div class="row mt">
+            <button class="btn primary" id="btnAutoStart" type="button">Iniciar disparo automático</button>
+            <button class="btn" id="btnAutoPause" type="button" hidden>Pausar</button>
+            <button class="btn" id="btnAutoResume" type="button" hidden>Continuar</button>
+            <button class="btn ghost danger" id="btnAutoStop" type="button" hidden>Parar</button>
+          </div>
+          <p class="note mt" style="margin-bottom:0">Pode fechar esta tela: o servidor continua enviando sozinho, respeitando os tempos e o limite do dia.</p>
+        </div>
         <div class="next" id="nextCard"></div>
         <div class="progline"><span>Progresso</span><span><b id="pDone">0</b> / <b id="pTotal">0</b></span></div>
         <div class="prog"><i id="pBar"></i></div>
@@ -355,8 +407,11 @@ let S = {
   status:{}, ddi:'55', filter:'all', raw:null, nameCol:-1, phoneCol:-1, headers:null,
   minS:25, maxS:60, batchN:15, batchMin:8, dayCap:80, hFrom:'08:00', hTo:'20:00',
   beep:true, noRepeat:true, optout:false, optoutTxt:'Se não quiser mais receber, é só responder SAIR.',
-  coolUntil:0, coolReason:'', sinceBreak:0, day:{date:'',count:0}
+  coolUntil:0, coolReason:'', sinceBreak:0, day:{date:'',count:0},
+  srvUrl:'', srvKey:''
 };
+let live = {state:'off', me:null, campaign:null};
+const autoMode = () => live.state==='open';
 const PRESETS = {
   seguro:{minS:45,maxS:120,batchN:10,batchMin:15,dayCap:40},
   normal:{minS:25,maxS:60,batchN:15,batchMin:8,dayCap:80},
@@ -547,14 +602,16 @@ function renderQueueSide(){
   computeAssign();
   const L = list();
   const valid = L.filter(x=>x.st!=='inv');
-  const sent = valid.filter(x=>x.st==='sent').length, skip = valid.filter(x=>x.st==='skip').length;
-  const left = valid.length - sent - skip;
+  const sent = valid.filter(x=>x.st==='sent').length;
+  const left = valid.filter(x=>x.st==='pend').length, skip = valid.length - sent - left;
   $('#stTotal').textContent = valid.length; $('#stSent').textContent = sent; $('#stLeft').textContent = left;
   $('#pDone').textContent = sent+skip; $('#pTotal').textContent = valid.length;
   $('#pBar').style.width = valid.length ? ((sent+skip)/valid.length*100)+'%' : '0';
 
   const nx = nextItem(); const card = $('#nextCard');
-  if(!S.contacts.length){
+  card.hidden = autoMode();
+  if(autoMode()){ /* o painel automático cuida do envio */ }
+  else if(!S.contacts.length){
     card.innerHTML = `<div class="empty">Suba uma lista de contatos para começar a disparar.</div>`;
   } else if(!nx){
     card.innerHTML = `<div class="empty"><strong style="color:var(--ok);font-size:16px">Lista concluída ✓</strong><br>${sent} enviados${skip?` · ${skip} pulados`:''}. Zere os envios para recomeçar.</div>`;
@@ -575,6 +632,7 @@ function renderQueueSide(){
   if(nx){ $('#mbName').textContent = (nx.c.name||fmtPhone(nx.c.phone)); mb.href = waLink(nx.c,nx.i); mb.removeAttribute('aria-disabled'); }
   else { $('#mbName').textContent = S.contacts.length?'Lista concluída ✓':'Sem contatos'; mb.href='#'; mb.setAttribute('aria-disabled','true'); }
   applyCool();
+  renderAuto();
   renderQueue(L);
   save();
 }
@@ -584,15 +642,16 @@ function renderQueue(L){
   const items = L.filter(x=> f==='all' || x.st===f);
   const ul = $('#queue');
   if(!items.length){ ul.innerHTML = `<li class="empty">${S.contacts.length?'Nada neste filtro.':'A fila aparece aqui.'}</li>`; return; }
-  const lab = {pend:'Pendente',sent:'Enviado',skip:'Pulado',inv:'Número inválido'};
+  const lab = {pend:'Pendente',sent:'Enviado',skip:'Pulado',inv:'Número inválido',nowa:'Sem WhatsApp',err:'Erro'};
+  const running = live.campaign && ['running','paused'].includes(live.campaign.status) && autoMode();
   ul.innerHTML = items.map(x=>{
     const c=x.c; const v=variantOf(x.i);
-    const act = x.st==='inv' ? '' : x.st==='pend'
-      ? `<a class="btn small" href="${waLink(c,x.i)}" target="_blank" rel="noopener" data-send="${x.i}">Enviar</a>`
+    const act = x.st==='inv' || running ? '' : x.st==='pend'
+      ? (autoMode() ? '' : `<a class="btn small" href="${waLink(c,x.i)}" target="_blank" rel="noopener" data-send="${x.i}">Enviar</a>`)
       : `<button type="button" class="btn small ghost" data-undo="${x.i}">Desfazer</button>`;
     return `<li class="q${nx&&nx.i===x.i?' is-next':''}"><div class="avatar">${esc(initials(c))}</div>
       <div style="min-width:0"><div class="q-top"><span class="q-name">${c.name?esc(c.name):'Sem nome'}</span>
-        <span class="pill ${x.st==='sent'?'sent':x.st==='skip'?'skip':x.st==='inv'?'inv':''}">${lab[x.st]}</span>${x.st!=='inv'?`<span class="pill v">V${v+1}</span>`:''}</div>
+        <span class="pill ${x.st==='pend'?'':x.st}">${lab[x.st]||x.st}</span>${x.st!=='inv'?`<span class="pill v">V${v+1}</span>`:''}</div>
         <div class="q-sub">${fmtPhone(c.phone)} — ${esc(msgFor(c,x.i))}</div></div>
       <div class="q-act">${act}</div></li>`;
   }).join('');
@@ -608,6 +667,7 @@ $('#queue').addEventListener('click', e=>{
 document.addEventListener('click', e=>{
   const a = e.target.closest('.send-next'); if(!a) return;
   unlockAudio();
+  if(autoMode()){ e.preventDefault(); autoPrimary(); return; }
   const nx = nextItem();
   if(!nx || blocker()){ e.preventDefault(); applyCool(); return; }
   // o link já aponta para o contato atual; marca depois que a navegação começa
@@ -660,6 +720,7 @@ function startCool(){
 let wasBlocked = false;
 function tick(){ clearInterval(coolTimer); coolTimer=setInterval(applyCool,500); applyCool(); }
 function applyCool(){
+  if(autoMode()){ const tc=$('#todayCount'); if(tc) tc.textContent = (live.campaign?live.campaign.today:0) + (S.dayCap?` / ${S.dayCap}`:''); renderAutoTimer(); return; }
   const b = blocker(); const nx = nextItem();
   const btns = document.querySelectorAll('.send-next'); const t = $('#coolTxt'); const mb=$('#mbSend');
   const big = $('#bigSend');
@@ -752,6 +813,117 @@ load();
 if(!S.contacts.length && S.isSample) loadSample();
 renderAll();
 tick();
+
+/* ---------- Conexão com o servidor (QR Code) ---------- */
+let pollT = null, lastItemsSync = 0;
+function srvBase(){ return (S.srvUrl||'').trim().replace(/\/+$/,''); }
+async function api(path, method='GET', body){
+  const r = await fetch(srvBase()+path, { method, headers:{'X-Api-Key':S.srvKey.trim(),'Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined });
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || ('Erro '+r.status));
+  return j;
+}
+function connMsg(t){ const el=$('#connMsg'); el.hidden=!t; el.textContent=t||''; }
+function renderConn(){
+  const st = live.state;
+  $('#connSetup').hidden = !(st==='off' || st==='error');
+  $('#connQR').hidden = st!=='qr';
+  $('#connOK').hidden = st!=='open';
+  $('#connActs').hidden = st==='off' || st==='error';
+  $('#btnLogout').hidden = st!=='open';
+  $('#connDot').className = 'dot' + (st==='open'?' on':(st==='qr'||st==='connecting'||st==='starting')?' wait':'');
+  $('#connState').textContent = {off:'desconectado',error:'sem resposta',qr:'aguardando leitura',connecting:'conectando…',starting:'iniciando…',open:'conectado'}[st]||st;
+  if(st==='open' && live.me){ $('#connName').textContent = live.me.name || 'WhatsApp conectado'; $('#connPhone').textContent = fmtPhone(live.me.id||''); }
+  if(document.activeElement!==$('#srvUrl')) $('#srvUrl').value = S.srvUrl;
+  if(document.activeElement!==$('#srvKey')) $('#srvKey').value = S.srvKey;
+}
+async function poll(){
+  clearTimeout(pollT);
+  if(!srvBase() || !S.srvKey){ live.state='off'; renderConn(); return; }
+  const was = live.state;
+  try{
+    const j = await api('/status');
+    live.state = j.conn.state; live.me = j.conn.me; live.campaign = j.campaign;
+    if(j.conn.qr) $('#qrImg').src = j.conn.qr;
+    connMsg(j.conn.error||'');
+    const running = live.campaign && ['running','paused'].includes(live.campaign.status);
+    if(live.state==='open' && live.campaign && live.campaign.total && (running || Date.now()-lastItemsSync>30000)) await syncItems();
+  }catch(e){
+    live.state = 'error';
+    connMsg(e.message==='Failed to fetch' ? 'Não consegui falar com o servidor. Confira o endereço e se ele está ligado.' : e.message);
+  }
+  renderConn();
+  if(was!==live.state) renderAll(); else { renderAuto(); }
+  pollT = setTimeout(poll, live.state==='open' ? 4000 : 2500);
+}
+async function syncItems(){
+  const j = await api('/campaign'); lastItemsSync = Date.now();
+  const map = {sent:'sent', no_wa:'nowa', error:'err', cancelled:null};
+  let changed = false;
+  (j.items||[]).forEach(it=>{
+    if(!(it.status in map)) return;
+    const v = map[it.status];
+    if(v && S.status[it.phone]!==v){ S.status[it.phone]=v; changed=true; }
+  });
+  if(changed) renderQueueSide();
+}
+$('#btnConnect').addEventListener('click', ()=>{
+  S.srvUrl = $('#srvUrl').value.trim(); S.srvKey = $('#srvKey').value.trim();
+  if(S.srvUrl && !/^https?:\/\//i.test(S.srvUrl)) S.srvUrl = 'https://'+S.srvUrl;
+  if(!S.srvUrl || !S.srvKey){ connMsg('Preencha o endereço e a chave do servidor.'); return; }
+  live.state='connecting'; connMsg(''); save(); renderConn(); poll();
+});
+$('#btnChangeSrv').addEventListener('click', ()=>{ clearTimeout(pollT); live = {state:'off',me:null,campaign:null}; connMsg(''); renderAll(); renderConn(); });
+armed($('#btnLogout'),'Desconectar número','Toque de novo p/ desconectar', async ()=>{ try{ await api('/logout','POST'); }catch(e){ connMsg(e.message); } poll(); });
+
+function renderAuto(){
+  const box = $('#autoBox'); box.hidden = !autoMode();
+  if(!autoMode()) return;
+  const c = live.campaign || {}; const st = c.status||'idle';
+  const pend = S.contacts.filter(x=>x.valid && !S.status[x.phone]).length;
+  const running = st==='running', paused = st==='paused';
+  $('#btnAutoStart').hidden = running || paused;
+  $('#btnAutoStart').setAttribute('aria-disabled', pend? 'false':'true');
+  $('#btnAutoStart').textContent = pend ? `Iniciar disparo automático (${pend})` : 'Nada pendente na lista';
+  $('#btnAutoPause').hidden = !running; $('#btnAutoResume').hidden = !paused; $('#btnAutoStop').hidden = !(running||paused);
+  $('#autoTitle').textContent = running ? `Disparando · ${c.sent} de ${c.total}` : paused ? `Pausado · ${c.sent} de ${c.total}`
+    : st==='done' ? `Concluído · ${c.sent} enviados` : st==='stopped' ? `Parado · ${c.sent} enviados` : 'Pronto para disparar';
+  const extra = [c.noWa?`${c.noWa} sem WhatsApp`:'', c.errors?`${c.errors} com erro`:''].filter(Boolean).join(' · ');
+  $('#autoNote').dataset.base = [c.note, extra].filter(Boolean).join(' · ');
+  renderAutoTimer();
+  const mb = $('#mbSend'); mb.removeAttribute('aria-disabled'); mb.href='#';
+  mb.textContent = running ? 'Pausar' : paused ? 'Continuar' : 'Iniciar';
+  $('#mbName').textContent = running ? 'Disparando automático' : paused ? 'Disparo pausado' : 'WhatsApp conectado';
+}
+function renderAutoTimer(){
+  const el = $('#autoNote'); if(!el || !live.campaign) return;
+  const c = live.campaign; let t = el.dataset.base || '';
+  const left = Math.ceil((c.nextAt - Date.now())/1000);
+  if(c.status==='running' && left>0) t = (t?t+' · ':'') + 'próximo em ' + fmtWait(left);
+  el.textContent = t;
+}
+async function autoPrimary(){
+  const st = live.campaign && live.campaign.status;
+  if(st==='running') return autoCmd('/campaign/pause');
+  if(st==='paused') return autoCmd('/campaign/resume');
+  return autoStart();
+}
+async function autoStart(){
+  computeAssign();
+  const items = S.contacts.map((c,i)=>({c,i})).filter(x=>x.c.valid && !S.status[x.c.phone]).map(x=>({phone:x.c.phone, text:msgFor(x.c,x.i)}));
+  if(!items.length) return;
+  try{
+    live.campaign = await api('/campaign','POST',{ items, settings:{minS:S.minS,maxS:S.maxS,batchN:S.batchN,batchMin:S.batchMin,dayCap:S.dayCap,hFrom:S.hFrom,hTo:S.hTo} });
+    renderAll(); poll();
+  }catch(e){ connMsg(e.message); }
+}
+async function autoCmd(p){ try{ live.campaign = await api(p,'POST'); await syncItems(); renderAll(); }catch(e){ connMsg(e.message); } }
+$('#btnAutoStart').addEventListener('click', autoStart);
+$('#btnAutoPause').addEventListener('click', ()=>autoCmd('/campaign/pause'));
+$('#btnAutoResume').addEventListener('click', ()=>autoCmd('/campaign/resume'));
+armed($('#btnAutoStop'),'Parar','Toque de novo p/ parar', ()=>autoCmd('/campaign/stop'));
+renderConn();
+if(S.srvUrl && S.srvKey) poll();
 
 /* ---------- App instalável ---------- */
 if('serviceWorker' in navigator && location.protocol==='https:'){
