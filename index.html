@@ -823,6 +823,17 @@ function renderAll(){
 }
 
 load();
+// Link de acesso pronto: #s=<servidor>&k=<chave> já configura o envio por QR Code e some da barra de endereço
+(function(){
+  try{
+    const h = new URLSearchParams(location.hash.slice(1));
+    const s = h.get('s'), k = h.get('k');
+    if(s && k){
+      S.srvUrl = s; S.srvKey = k; S.sendMode = 'qr'; save();
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }catch(e){}
+})();
 if(!S.contacts.length && S.isSample) loadSample();
 renderAll();
 tick();
