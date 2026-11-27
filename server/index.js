@@ -116,6 +116,16 @@ async function loop() {
 }
 setInterval(loop, 1000);
 
+// Plano gratuito do Render dorme após 15 min sem acesso. Enquanto o WhatsApp está
+// conectado ou há disparo em andamento, o servidor acessa a si mesmo a cada 10 min.
+const SELF_URL = process.env.RENDER_EXTERNAL_URL || process.env.SELF_URL || '';
+if (SELF_URL) {
+  setInterval(() => {
+    const busyNow = conn.state === 'open' || conn.state === 'qr' || ['running', 'paused'].includes(C.status);
+    if (busyNow) fetch(SELF_URL.replace(/\/+$/, '') + '/').catch(() => {});
+  }, 10 * 60 * 1000);
+}
+
 /* ---------- API ---------- */
 function summary() {
   const n = st => C.items.filter(i => i.status === st).length;

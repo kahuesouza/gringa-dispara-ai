@@ -1,0 +1,17 @@
+# Gringa Dispara Aí — servidor de disparo por QR Code no plano gratuito do Render
+services:
+  - type: web
+    name: gringa-dispara-ai
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install --omit=dev
+    startCommand: node index.js
+    healthCheckPath: /
+    envVars:
+      - key: API_KEY
+        generateValue: true
+      - key: TZ_NAME
+        value: America/Sao_Paulo
+      - key: NODE_VERSION
+        value: "22"
