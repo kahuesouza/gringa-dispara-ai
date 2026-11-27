@@ -10,16 +10,17 @@ import QRCode from 'qrcode';
 import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } from '@whiskeysockets/baileys';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const DATA = path.join(DIR, 'data');
+// na nuvem, DATA_DIR aponta para o volume que guarda a sessão do WhatsApp entre reinícios
+const DATA = process.env.DATA_DIR || path.join(DIR, 'data');
 const AUTH = path.join(DATA, 'auth');
 fs.mkdirSync(AUTH, { recursive: true });
 
 /* ---------- Configuração ---------- */
 const ENV_FILE = path.join(DIR, '.env');
-if (!fs.existsSync(ENV_FILE)) {
+if (!process.env.API_KEY && !fs.existsSync(ENV_FILE)) {
   fs.writeFileSync(ENV_FILE, `PORT=3333\nAPI_KEY=${crypto.randomBytes(12).toString('hex')}\nTZ_NAME=America/Sao_Paulo\n`);
 }
-const env = Object.fromEntries(fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/).filter(l => l.includes('=')).map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
+const env = !fs.existsSync(ENV_FILE) ? {} : Object.fromEntries(fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/).filter(l => l.includes('=')).map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
 const PORT = +(process.env.PORT || env.PORT || 3333);
 const API_KEY = process.env.API_KEY || env.API_KEY;
 const TZ_NAME = process.env.TZ_NAME || env.TZ_NAME || 'America/Sao_Paulo';
@@ -182,7 +183,7 @@ http.createServer(async (req, res) => {
   } catch (e) { send(res, 400, { error: 'Pedido inválido.' }); }
 }).listen(PORT, () => {
   console.log(`\nGringa Dispara Aí — servidor ligado na porta ${PORT}`);
-  console.log(`Chave de acesso (cole na plataforma): ${API_KEY}\n`);
+  if (!process.env.API_KEY) console.log(`Chave de acesso (cole na plataforma): ${API_KEY}\n`);
 });
 
 if (C.status === 'running' || C.status === 'sending') { C.items.forEach(i => { if (i.status === 'sending') i.status = 'pending'; }); }
