@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gringa Dispara Aí</title>
+<meta name="description" content="Disparo de WhatsApp com lista de contatos, mensagens alternadas e nome do cliente.">
+<meta name="theme-color" content="#0A090B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Gringa Dispara">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=JetBrains+Mono:wght@500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* Layout: marca no topo; coluna esquerda = Contatos + Mensagens, coluna direita fixa = Disparo. No celular empilha e o botão de envio vira barra fixa no rodapé. */
+:root{
+  --bg:#0A090B; --surface:#141114; --surface-2:#1D181C; --line:#2F262D;
+  --fg:#F8EEF4; --muted:#A3909C; --pink:#FF2E8A; --pink-2:#FF7AB8; --pink-ink:#1A0610;
+  --ok:#3DDC97; --warn:#FFB547;
+  --display:"Unbounded","Arial Black",system-ui,sans-serif;
+  --body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --r:14px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--fg);margin:0}
+:root{padding-top:env(safe-area-inset-top,0px)}
+img{max-width:100%}
+body{font-family:var(--body);font-size:15px;line-height:1.5;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 120px}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* Header */
+header.brand{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:28px 22px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:14px}
+.mark{width:48px;height:48px;border-radius:12px;background:var(--pink);display:grid;place-items:center;flex:none;box-shadow:0 0 0 4px rgba(255,46,138,.15)}
+.mark svg{width:26px;height:26px}
+.logo h1{font-family:var(--display);font-weight:800;font-size:clamp(20px,4.6vw,30px);line-height:1;margin:0;letter-spacing:-.02em}
+.logo h1 em{font-style:normal;color:var(--pink)}
+.logo p{margin:6px 0 0;color:var(--muted);font-size:13px}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.stat b{font-family:var(--mono);color:var(--fg);font-weight:500;font-variant-numeric:tabular-nums}
+
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:20px;align-items:start}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;min-width:0}
+.panel-h{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.step{font-family:var(--display);font-weight:800;font-size:13px;width:30px;height:30px;border-radius:50%;background:var(--pink);color:var(--pink-ink);display:grid;place-items:center;flex:none}
+.panel-h h2{font-family:var(--display);font-weight:600;font-size:17px;margin:0;letter-spacing:-.01em}
+.panel-h .sub{margin-left:auto;font-size:12px;color:var(--muted);text-align:right}
+.sticky{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px)}
+
+/* Botões */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--surface-2);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:500;font-size:14px;text-decoration:none;color:var(--fg);transition:border-color .15s,background .15s,transform .1s}
+.btn:hover{border-color:var(--pink)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--pink);border-color:var(--pink);color:var(--pink-ink);font-weight:700}
+.btn.primary:hover{background:var(--pink-2);border-color:var(--pink-2)}
+.btn.ghost{background:transparent}
+.btn.small{padding:6px 10px;font-size:13px;border-radius:8px}
+.btn.danger.armed{background:var(--warn);color:#1a1200;border-color:var(--warn)}
+.btn[aria-disabled="true"]{opacity:.45;pointer-events:none}
+
+/* Upload */
+.drop{border:1.5px dashed var(--line);border-radius:12px;padding:22px;text-align:center;transition:border-color .15s,background .15s;cursor:pointer;display:block}
+.drop:hover,.drop.over{border-color:var(--pink);background:rgba(255,46,138,.06)}
+.drop strong{display:block;font-size:15px}
+.drop span{color:var(--muted);font-size:13px}
+.drop input{display:none}
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:14px 0;text-transform:uppercase;letter-spacing:.08em}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+textarea,input[type=text],input[type=number],select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;resize:vertical;min-width:0}
+textarea:focus,input:focus,select:focus{border-color:var(--pink);outline:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row > *{min-width:0}
+.mt{margin-top:12px}
+.label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;font-weight:500;display:block;margin-bottom:6px}
+.note{font-size:13px;color:var(--muted)}
+.banner{display:flex;gap:10px;align-items:center;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.35);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.summary{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{font-size:12px;border-radius:999px;padding:4px 10px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
+.chip b{color:var(--fg);font-family:var(--mono);font-weight:500}
+.chip.bad b{color:var(--warn)}
+
+/* Mensagens */
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stepper button{background:var(--surface-2);border:0;width:38px;height:38px;cursor:pointer;font-size:18px}
+.stepper button:hover{color:var(--pink)}
+.stepper output{font-family:var(--mono);min-width:44px;text-align:center;font-size:16px}
+.toggle{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;font-size:14px}
+.toggle input{appearance:none;width:40px;height:24px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .15s;margin:0}
+.toggle input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--fg);transition:transform .15s}
+.toggle input:checked{background:var(--pink)}
+.toggle input:checked::after{transform:translateX(16px)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:transparent;border:0;padding:8px 12px;cursor:pointer;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--pink);color:var(--pink-ink);font-weight:700}
+.msgs{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.msg{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);animation:pop .2s ease-out}
+@keyframes pop{from{transform:translateY(4px);opacity:.4}to{transform:none;opacity:1}}
+.msg-h{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.vtag{font-family:var(--mono);font-size:12px;background:var(--pink);color:var(--pink-ink);border-radius:6px;padding:2px 7px}
+.msg-h .count{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.msg textarea{min-height:92px;background:var(--surface)}
+.ins{background:transparent;border:1px solid var(--line);color:var(--pink-2);border-radius:6px;padding:2px 8px;font-family:var(--mono);font-size:12px;cursor:pointer}
+.ins:hover{border-color:var(--pink)}
+
+/* Disparo */
+.next{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px}
+.next-who{display:flex;align-items:center;gap:12px}
+.avatar{width:40px;height:40px;border-radius:50%;background:var(--surface-2);border:1px solid var(--pink);color:var(--pink);display:grid;place-items:center;font-family:var(--display);font-weight:600;flex:none}
+.who-name{font-weight:700;overflow-wrap:anywhere}
+.who-phone{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.bubble{margin-top:12px;background:#1F2C26;color:#E9F5EF;border-radius:10px 10px 10px 2px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;max-height:220px;overflow:auto}
+.send-big{width:100%;margin-top:14px;padding:15px 16px;font-size:16px;border-radius:12px}
+.cool{font-family:var(--mono);font-size:13px}
+.prog{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--pink);width:0;transition:width .3s}
+.progline{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:16px}
+.progline b{font-family:var(--mono);color:var(--fg);font-weight:500}
+.filters{display:flex;gap:6px;margin:16px 0 10px;flex-wrap:wrap}
+.filters button{background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted);cursor:pointer}
+.filters button[aria-pressed="true"]{border-color:var(--pink);color:var(--fg);background:rgba(255,46,138,.12)}
+.queue{list-style:none;margin:0;padding:0;max-height:460px;overflow:auto;border-top:1px solid var(--line)}
+.q{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line)}
+.q .avatar{width:32px;height:32px;font-size:13px;border-color:var(--line);color:var(--muted)}
+.q.is-next .avatar{border-color:var(--pink);color:var(--pink)}
+.q-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.q-name{font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.q-sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.sent{color:var(--ok);border-color:rgba(61,220,151,.4)}
+.pill.skip{color:var(--warn);border-color:rgba(255,181,71,.4)}
+.pill.inv{color:#ff6b6b;border-color:rgba(255,107,107,.4)}
+.pill.v{font-family:var(--mono);color:var(--pink-2);border-color:rgba(255,46,138,.35)}
+.q-act{display:flex;gap:6px}
+.empty{padding:28px 10px;text-align:center;color:var(--muted);font-size:14px}
+.tip{margin-top:14px;font-size:12px;color:var(--muted);line-height:1.5}
+.guard{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.guard .field{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.guard .field.wide{grid-column:1/-1}
+.guard .field p{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inline input{width:76px;padding:7px 9px;text-align:center;font-family:var(--mono)}
+.inline input[type=time]{width:110px}
+.inline span{font-size:13px;color:var(--muted)}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.presets button{background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted);cursor:pointer}
+.presets button:hover{border-color:var(--pink);color:var(--fg)}
+.health{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+.hl{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.hl i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--ok)}
+.hl.w i{background:var(--warn)}
+.hl.w{color:var(--warn)}
+.lock{margin-top:12px;border-radius:10px;padding:10px 12px;font-size:13px;background:rgba(255,46,138,.1);border:1px solid rgba(255,46,138,.35);color:var(--pink-2)}
+.install{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--pink);border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:13px}
+.install p{margin:0;flex:1;min-width:0}
+
+/* Barra fixa do celular */
+.mbar{display:none}
+@media (max-width:860px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .sticky{position:static}
+  .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:12px;align-items:center;background:rgba(10,9,11,.94);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  .mbar .mb-info{min-width:0;flex:1}
+  .mbar .mb-name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mbar .mb-count{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .mbar .btn{padding:13px 18px;font-size:15px;flex:none}
+}
+@media (max-width:520px){
+  .cols,.guard{grid-template-columns:1fr}
+  .panel{padding:16px}
+  .panel-h .sub{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="install" id="installBar" hidden>
+    <p id="installTxt">Instale o Gringa Dispara Aí no celular e abra como aplicativo.</p>
+    <button class="btn small primary" id="btnInstall" type="button">Instalar</button>
+    <button class="btn small ghost" id="btnInstallX" type="button" aria-label="Fechar aviso">✕</button>
+  </div>
+  <header class="brand">
+    <div class="logo">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#1A0610" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+      </div>
+      <div>
+        <h1>Gringa <em>Dispara</em> Aí</h1>
+        <p>Disparo de WhatsApp com lista, mensagens alternadas e nome do cliente</p>
+      </div>
+    </div>
+    <div class="stats">
+      <span class="stat"><b id="stTotal">0</b> contatos</span>
+      <span class="stat"><b id="stSent">0</b> enviados</span>
+      <span class="stat"><b id="stLeft">0</b> faltam</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <!-- 1. Contatos -->
+      <section class="panel" aria-labelledby="h1c">
+        <div class="panel-h"><span class="step">1</span><h2 id="h1c">Lista de contatos</h2><span class="sub">CSV, Excel ou texto</span></div>
+        <div class="banner" id="sampleBanner" hidden>Lista de exemplo carregada. Suba a sua para começar.</div>
+        <label class="drop" id="drop" for="file">
+          <input type="file" id="file" accept=".csv,.txt,.xlsx,.xls,.tsv">
+          <strong>Toque para subir a lista</strong>
+          <span>ou arraste o arquivo aqui · colunas de nome e telefone são detectadas sozinhas</span>
+        </label>
+        <div class="or">ou cole</div>
+        <textarea id="paste" rows="4" placeholder="Maria Silva, 11 91234-5678&#10;João, (21) 98765-4321&#10;11988887777"></textarea>
+        <div class="row mt">
+          <button class="btn" id="btnPaste" type="button">Usar texto colado</button>
+          <button class="btn ghost danger" id="btnClear" type="button">Limpar lista</button>
+        </div>
+        <div id="colPick" class="cols mt" hidden>
+          <div><label class="label" for="selName">Coluna do nome</label><select id="selName"></select></div>
+          <div><label class="label" for="selPhone">Coluna do telefone</label><select id="selPhone"></select></div>
+        </div>
+        <div class="row mt">
+          <div style="width:120px"><label class="label" for="ddi">DDI padrão</label><input type="text" id="ddi" inputmode="numeric" value="55"></div>
+          <p class="note" style="flex:1;margin:18px 0 0">Números sem DDI recebem esse código. Duplicados são removidos.</p>
+        </div>
+        <div class="summary" id="summary"></div>
+      </section>
+
+      <!-- 2. Mensagens -->
+      <section class="panel" aria-labelledby="h2c">
+        <div class="panel-h"><span class="step">2</span><h2 id="h2c">Mensagens</h2><span class="sub">alternadas entre os contatos</span></div>
+        <div class="row" style="justify-content:space-between;gap:14px">
+          <div>
+            <span class="label">Quantas versões</span>
+            <div class="stepper"><button type="button" id="mMinus" aria-label="Menos uma versão">−</button><output id="mCount">3</output><button type="button" id="mPlus" aria-label="Mais uma versão">+</button></div>
+          </div>
+          <div>
+            <span class="label">Como alternar</span>
+            <div class="seg" role="group" aria-label="Modo de alternância">
+              <button type="button" data-mode="seq" aria-pressed="true">Em ordem</button>
+              <button type="button" data-mode="rand" aria-pressed="false">Sorteado</button>
+            </div>
+          </div>
+        </div>
+        <div class="mt" style="display:flex;flex-direction:column;gap:12px">
+          <label class="toggle"><input type="checkbox" id="personal" checked> Chamar pelo nome do cliente</label>
+          <label class="toggle"><input type="checkbox" id="firstOnly" checked> Só o primeiro nome</label>
+          <div id="fbWrap"><label class="label" for="fallback">Quando o contato não tiver nome, usar</label><input type="text" id="fallback" value="cliente"></div>
+        </div>
+        <p class="note mt">Use <code style="color:var(--pink-2)">{nome}</code> onde entra o nome e <code style="color:var(--pink-2)">{saudacao}</code> para “Bom dia / Boa tarde / Boa noite” conforme a hora.</p>
+        <div class="msgs" id="msgs"></div>
+        <div class="mt" style="display:flex;flex-direction:column;gap:8px">
+          <label class="toggle"><input type="checkbox" id="optout"> Adicionar linha de descadastro no fim</label>
+          <input type="text" id="optoutTxt" value="Se não quiser mais receber, é só responder SAIR.">
+        </div>
+      </section>
+
+      <!-- 3. Proteção -->
+      <section class="panel" aria-labelledby="h3p">
+        <div class="panel-h"><span class="step">3</span><h2 id="h3p">Tempo e proteção</h2><span class="sub">para não tomar bloqueio</span></div>
+        <div class="presets" role="group" aria-label="Ritmo pronto">
+          <button type="button" data-preset="seguro">Bem seguro</button>
+          <button type="button" data-preset="normal">Equilibrado</button>
+          <button type="button" data-preset="rapido">Mais rápido</button>
+        </div>
+        <div class="guard">
+          <div class="field wide">
+            <span class="label">Tempo entre cada mensagem</span>
+            <div class="inline"><span>de</span><input type="number" id="minS" min="0" max="3600" aria-label="Mínimo de segundos"><span>até</span><input type="number" id="maxS" min="0" max="3600" aria-label="Máximo de segundos"><span>segundos</span></div>
+            <p>O tempo é sorteado dentro dessa faixa a cada envio, pra não parecer robô.</p>
+          </div>
+          <div class="field">
+            <span class="label">Pausa em lotes</span>
+            <div class="inline"><span>a cada</span><input type="number" id="batchN" min="0" max="500" aria-label="Mensagens por lote"><span>msgs</span></div>
+            <div class="inline" style="margin-top:6px"><span>pausar</span><input type="number" id="batchMin" min="0" max="240" aria-label="Minutos de pausa"><span>min</span></div>
+          </div>
+          <div class="field">
+            <span class="label">Limite por dia</span>
+            <div class="inline"><input type="number" id="dayCap" min="0" max="5000" aria-label="Limite de mensagens por dia"><span>mensagens</span></div>
+            <p>Hoje: <b id="todayCount" style="font-family:var(--mono);color:var(--fg)">0</b> enviadas</p>
+          </div>
+          <div class="field wide">
+            <span class="label">Horário permitido</span>
+            <div class="inline"><span>das</span><input type="time" id="hFrom" aria-label="Início do horário"><span>às</span><input type="time" id="hTo" aria-label="Fim do horário"></div>
+            <p>Fora desse horário o botão de envio fica travado.</p>
+          </div>
+          <div class="field wide" style="display:flex;flex-direction:column;gap:10px">
+            <label class="toggle"><input type="checkbox" id="beep" checked> Tocar som e vibrar quando liberar o próximo</label>
+            <label class="toggle"><input type="checkbox" id="noRepeat" checked> Não repetir a mesma versão em seguida</label>
+          </div>
+        </div>
+        <div class="health" id="health"></div>
+      </section>
+    </div>
+
+    <!-- 4. Disparo -->
+    <div class="col sticky">
+      <section class="panel" aria-labelledby="h3c">
+        <div class="panel-h"><span class="step">4</span><h2 id="h3c">Disparo</h2><span class="sub" id="paceSub"></span></div>
+        <div class="next" id="nextCard"></div>
+        <div class="progline"><span>Progresso</span><span><b id="pDone">0</b> / <b id="pTotal">0</b></span></div>
+        <div class="prog"><i id="pBar"></i></div>
+        <div class="filters" role="group" aria-label="Filtro da fila">
+          <button type="button" data-f="all" aria-pressed="true">Todos</button>
+          <button type="button" data-f="pend" aria-pressed="false">Pendentes</button>
+          <button type="button" data-f="sent" aria-pressed="false">Enviados</button>
+          <button type="button" data-f="skip" aria-pressed="false">Pulados</button>
+        </div>
+        <ul class="queue" id="queue"></ul>
+        <div class="row mt">
+          <button class="btn small ghost danger" id="btnReset" type="button">Zerar envios</button>
+          <button class="btn small ghost" id="btnShuffle" type="button" hidden>Sortear de novo</button>
+        </div>
+        <p class="tip">Cada envio abre o WhatsApp com a mensagem pronta: é só apertar enviar lá e voltar aqui. O que mais derruba número é denúncia: mande só para quem já é cliente, use várias versões com o nome da pessoa, ofereça o descadastro e respeite o tempo e o limite do dia. Número novo deve começar devagar (20 a 30 por dia) e ir subindo.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="mbar" id="mbar">
+  <div class="mb-info"><div class="mb-name" id="mbName">—</div><div class="mb-count" id="mbCount">0 / 0</div></div>
+  <a class="btn primary send-next" id="mbSend" href="#" target="_blank" rel="noopener">Enviar próximo</a>
+</div>
+
+<script>
+(function(){
+const $ = s => document.querySelector(s);
+const KEY = 'gringa-dispara-ai-v1';
+const MAXV = 10;
+const DEFAULT_MSGS = [
+  '{saudacao}, {nome}! Tudo bem? Passando pra te contar uma novidade que separei especialmente pra você 💖',
+  'Oi {nome}, como você está? Tenho uma condição especial essa semana e lembrei de você. Posso te mandar os detalhes?',
+  '{nome}, {saudacao}! Chegou coisa nova por aqui e queria que você fosse uma das primeiras a saber. Quer ver?'
+];
+const SAMPLE = [
+  ['Maria Fernanda Souza','11 90000-0001'],['Juliana Prado','(21) 90000-0002'],['','31900000003'],
+  ['Camila Rocha','+55 41 90000-0004'],['Patrícia Lima','51 90000-0005'],['Beatriz Nogueira','61 90000-0006']
+];
+
+let S = {
+  contacts:[], isSample:true, msgCount:3, messages:DEFAULT_MSGS.concat(Array(MAXV-3).fill('')),
+  personal:true, firstOnly:true, fallback:'cliente', mode:'seq', seed:1,
+  status:{}, ddi:'55', filter:'all', raw:null, nameCol:-1, phoneCol:-1, headers:null,
+  minS:25, maxS:60, batchN:15, batchMin:8, dayCap:80, hFrom:'08:00', hTo:'20:00',
+  beep:true, noRepeat:true, optout:false, optoutTxt:'Se não quiser mais receber, é só responder SAIR.',
+  coolUntil:0, coolReason:'', sinceBreak:0, day:{date:'',count:0}
+};
+const PRESETS = {
+  seguro:{minS:45,maxS:120,batchN:10,batchMin:15,dayCap:40},
+  normal:{minS:25,maxS:60,batchN:15,batchMin:8,dayCap:80},
+  rapido:{minS:12,maxS:30,batchN:25,batchMin:5,dayCap:150}
+};
+let coolTimer = null, assign = [];
+
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function load(){ try{ const d = JSON.parse(localStorage.getItem(KEY)||'null'); if(d && d.contacts) S = Object.assign(S, d); }catch(e){} }
+
+/* ---------- Telefones e nomes ---------- */
+function digits(s){ return String(s==null?'':s).replace(/\D/g,''); }
+function normPhone(s){
+  let d = digits(s).replace(/^0+/,'');
+  const ddi = digits(S.ddi) || '55';
+  if(ddi==='55'){
+    if(d.length===10||d.length===11) d = '55'+d;
+    return {phone:d, valid:/^55\d{10,11}$/.test(d)};
+  }
+  if(d.length>=6 && d.length<=10 && !d.startsWith(ddi)) d = ddi+d;
+  return {phone:d, valid:d.length>=10 && d.length<=15};
+}
+function fmtPhone(p){
+  const m = p.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
+  return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : '+'+p;
+}
+function cap(w){ return w ? w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1).toLocaleLowerCase('pt-BR') : ''; }
+function cleanName(n){ return String(n==null?'':n).replace(/\s+/g,' ').trim(); }
+function nameFor(c){
+  if(!S.personal || !c.name) return S.fallback.trim();
+  return S.firstOnly ? cap(c.name.split(' ')[0]) : c.name.split(' ').map(cap).join(' ');
+}
+function greeting(){ const h = new Date().getHours(); return h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'; }
+function render(tpl, c){
+  const n = nameFor(c);
+  let t = tpl.replace(/\{saudacao\}/gi, greeting()).replace(/\{nome\}/gi, n);
+  return t.replace(/[ \t]{2,}/g,' ').replace(/\s+([,!?.])/g,'$1').replace(/^[,\s]+/,'').trim();
+}
+
+/* ---------- Leitura de listas ---------- */
+const reName = /nome|name|cliente|contato/i, rePhone = /tel|fone|cel|whats|numero|número|phone|zap|n[uú]m/i;
+function isPhoneLike(v){ const d = digits(v); return d.length>=8 && d.length<=15 && d.length >= String(v).replace(/\s/g,'').length*0.6; }
+function rowsFromText(text){
+  const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  if(!lines.length) return [];
+  const first = lines[0];
+  const delim = ['\t',';',','].map(d=>[d,first.split(d).length]).sort((a,b)=>b[1]-a[1])[0];
+  return lines.map(l=>{
+    if(delim[1]>1) return l.split(delim[0]).map(x=>x.replace(/^"|"$/g,'').trim());
+    // sem separador: separa nome e número numa mesma linha
+    const m = l.match(/^(.*?)([+(]?\d[\d\s().\-+]{7,})$/);
+    return m ? [m[1].replace(/[-–:|]+$/,'').trim(), m[2].trim()] : [l];
+  });
+}
+function ingest(rows){
+  rows = rows.filter(r=>r && r.some(c=>String(c).trim()!==''));
+  if(!rows.length){ toastSummary('Não encontrei linhas nessa lista.'); return; }
+  const width = Math.max(...rows.map(r=>r.length));
+  const head = rows[0].map(String);
+  const hasHeader = head.some(h=>reName.test(h)||rePhone.test(h)) && !head.some(isPhoneLike);
+  const body = hasHeader ? rows.slice(1) : rows;
+  let phoneCol = hasHeader ? head.findIndex(h=>rePhone.test(h)) : -1;
+  if(phoneCol<0){
+    let best=-1,bc=-1;
+    for(let i=0;i<width;i++){ const c = body.filter(r=>isPhoneLike(r[i]||'')).length; if(c>bc){bc=c;best=i;} }
+    phoneCol = best;
+  }
+  let nameCol = hasHeader ? head.findIndex((h,i)=>i!==phoneCol && reName.test(h)) : -1;
+  if(nameCol<0){
+    for(let i=0;i<width;i++){ if(i===phoneCol) continue; const c = body.filter(r=>/[a-zà-ú]{2,}/i.test(r[i]||'')).length; if(c>=body.length*0.4){nameCol=i;break;} }
+  }
+  S.raw = body.map(r=>r.map(c=>String(c==null?'':c)));
+  S.headers = hasHeader ? head : Array.from({length:width},(_,i)=>'Coluna '+(i+1));
+  S.nameCol = nameCol; S.phoneCol = phoneCol; S.isSample = false;
+  buildContacts(); S.status = {}; reseed(); renderAll();
+}
+function buildContacts(){
+  const seen = new Set(); const out = [];
+  (S.raw||[]).forEach(r=>{
+    const p = normPhone(r[S.phoneCol]||'');
+    if(!p.phone) return;
+    if(seen.has(p.phone)) { out.dups=(out.dups||0)+1; return; }
+    seen.add(p.phone);
+    out.push({name: S.nameCol>=0 ? cleanName(r[S.nameCol]) : '', phone:p.phone, valid:p.valid});
+  });
+  S.dups = out.dups||0;
+  S.contacts = out.map(({name,phone,valid})=>({name,phone,valid}));
+}
+function loadSample(){
+  S.raw = SAMPLE.map(r=>r.slice()); S.headers=['Nome','Telefone']; S.nameCol=0; S.phoneCol=1; S.isSample=true;
+  buildContacts();
+}
+
+$('#file').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) readFile(f); e.target.value=''; });
+const drop = $('#drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop', e=>{ const f=e.dataTransfer.files[0]; if(f) readFile(f); });
+function readFile(f){
+  const r = new FileReader();
+  if(/\.xlsx?$/i.test(f.name)){
+    if(!window.XLSX){ toastSummary('Não consegui abrir Excel agora. Salve como CSV e tente de novo.'); return; }
+    r.onload = ()=>{ try{
+      const wb = XLSX.read(new Uint8Array(r.result),{type:'array'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      ingest(XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}));
+    }catch(err){ toastSummary('Esse arquivo Excel não abriu. Confira se não está protegido.'); } };
+    r.readAsArrayBuffer(f);
+  } else {
+    r.onload = ()=> ingest(rowsFromText(String(r.result)));
+    r.readAsText(f,'utf-8');
+  }
+}
+$('#btnPaste').addEventListener('click', ()=>{ const t=$('#paste').value; if(!t.trim()){ $('#paste').focus(); return; } ingest(rowsFromText(t)); });
+armed($('#btnClear'), 'Limpar lista', 'Toque de novo p/ limpar', ()=>{ S.contacts=[]; S.raw=[]; S.headers=null; S.isSample=false; S.status={}; renderAll(); });
+['#selName','#selPhone'].forEach(id=>$(id).addEventListener('change',()=>{
+  S.nameCol=+$('#selName').value; S.phoneCol=+$('#selPhone').value; buildContacts(); S.status={}; reseed(); renderAll();
+}));
+$('#ddi').addEventListener('change', e=>{ S.ddi = digits(e.target.value)||'55'; e.target.value=S.ddi; buildContacts(); renderAll(); });
+
+function toastSummary(msg){ $('#summary').innerHTML = `<span class="chip bad"><b>!</b> ${esc(msg)}</span>`; }
+
+/* ---------- Mensagens ---------- */
+function renderMsgs(){
+  const box = $('#msgs'); const active = document.activeElement && document.activeElement.id;
+  const cur = box.children.length;
+  if(cur > S.msgCount){ while(box.children.length > S.msgCount) box.lastElementChild.remove(); }
+  for(let i=cur;i<S.msgCount;i++){
+    const d = document.createElement('div'); d.className='msg';
+    d.innerHTML = `<div class="msg-h"><span class="vtag">V${i+1}</span>
+      <button type="button" class="ins" data-ins="{nome}" data-i="${i}">+ {nome}</button>
+      <button type="button" class="ins" data-ins="{saudacao}" data-i="${i}">+ {saudacao}</button>
+      <span class="count" id="cnt${i}"></span></div>
+      <textarea id="msg${i}" rows="3" placeholder="Escreva a versão ${i+1} da mensagem"></textarea>`;
+    box.appendChild(d);
+    const ta = d.querySelector('textarea'); ta.value = S.messages[i]||'';
+    ta.addEventListener('input', ()=>{ S.messages[i]=ta.value; updCount(i); renderQueueSide(); renderHealth(); });
+    updCount(i);
+  }
+  $('#mCount').textContent = S.msgCount;
+  if(active && $('#'+active)) $('#'+active).focus();
+}
+function updCount(i){ const el=$('#cnt'+i); if(el) el.textContent = (S.messages[i]||'').length+' car.'; }
+$('#msgs').addEventListener('click', e=>{
+  const b = e.target.closest('.ins'); if(!b) return;
+  const ta = $('#msg'+b.dataset.i); const ins = b.dataset.ins;
+  const s = ta.selectionStart ?? ta.value.length, en = ta.selectionEnd ?? ta.value.length;
+  ta.value = ta.value.slice(0,s)+ins+ta.value.slice(en); ta.focus();
+  ta.setSelectionRange(s+ins.length, s+ins.length);
+  ta.dispatchEvent(new Event('input'));
+});
+$('#mMinus').addEventListener('click', ()=>{ if(S.msgCount>1){ S.msgCount--; reseed(); renderAll(); } });
+$('#mPlus').addEventListener('click', ()=>{ if(S.msgCount<MAXV){ S.msgCount++; reseed(); renderAll(); setTimeout(()=>{ const t=$('#msg'+(S.msgCount-1)); t && t.focus(); },0); } });
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{ S.mode=b.dataset.mode; reseed(); renderAll(); }));
+$('#personal').addEventListener('change', e=>{ S.personal=e.target.checked; renderAll(); });
+$('#firstOnly').addEventListener('change', e=>{ S.firstOnly=e.target.checked; renderAll(); });
+$('#fallback').addEventListener('input', e=>{ S.fallback=e.target.value; renderQueueSide(); save(); });
+
+/* ---------- Distribuição das versões ---------- */
+function usable(){ const v=[]; for(let i=0;i<S.msgCount;i++) if((S.messages[i]||'').trim()) v.push(i); return v.length?v:[0]; }
+function reseed(){ S.seed = Math.floor(Math.random()*1e9)+1; }
+function rnd(seed){ let x = seed>>>0; return ()=>{ x^=x<<13; x>>>=0; x^=x>>17; x^=x<<5; x>>>=0; return x/4294967296; }; }
+function computeAssign(){
+  const v = usable(); assign = new Array(S.contacts.length);
+  for(let i=0;i<assign.length;i++){
+    if(S.mode==='seq'){ assign[i] = v[i % v.length]; continue; }
+    const r = rnd(S.seed + i*7919); r();
+    let k = v[Math.floor(r()*v.length)];
+    if(S.noRepeat && v.length>1 && i>0 && k===assign[i-1]) k = v[(v.indexOf(k)+1+Math.floor(r()*(v.length-1)))%v.length];
+    assign[i] = k;
+  }
+}
+function variantOf(idx){ return assign[idx] ?? usable()[0]; }
+function msgFor(c, idx){
+  let m = render(S.messages[variantOf(idx)]||'', c);
+  if(S.optout && S.optoutTxt.trim()) m += '\n\n' + S.optoutTxt.trim();
+  return m;
+}
+function waLink(c, idx){ return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(msgFor(c,idx)); }
+
+/* ---------- Fila de disparo ---------- */
+function list(){ return S.contacts.map((c,i)=>({c,i,st:!c.valid?'inv':(S.status[c.phone]||'pend')})); }
+function nextItem(){ return list().find(x=>x.st==='pend'); }
+function esc(s){ return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+function initials(c){ const n=c.name||''; const p=n.split(' ').filter(Boolean); return p.length? (p[0][0]+(p[1]?p[1][0]:'')).toUpperCase() : '#'; }
+
+function renderQueueSide(){
+  computeAssign();
+  const L = list();
+  const valid = L.filter(x=>x.st!=='inv');
+  const sent = valid.filter(x=>x.st==='sent').length, skip = valid.filter(x=>x.st==='skip').length;
+  const left = valid.length - sent - skip;
+  $('#stTotal').textContent = valid.length; $('#stSent').textContent = sent; $('#stLeft').textContent = left;
+  $('#pDone').textContent = sent+skip; $('#pTotal').textContent = valid.length;
+  $('#pBar').style.width = valid.length ? ((sent+skip)/valid.length*100)+'%' : '0';
+
+  const nx = nextItem(); const card = $('#nextCard');
+  if(!S.contacts.length){
+    card.innerHTML = `<div class="empty">Suba uma lista de contatos para começar a disparar.</div>`;
+  } else if(!nx){
+    card.innerHTML = `<div class="empty"><strong style="color:var(--ok);font-size:16px">Lista concluída ✓</strong><br>${sent} enviados${skip?` · ${skip} pulados`:''}. Zere os envios para recomeçar.</div>`;
+  } else {
+    const c = nx.c, v = variantOf(nx.i);
+    card.innerHTML = `<span class="label">Próximo envio</span>
+      <div class="next-who"><div class="avatar">${esc(initials(c))}</div>
+        <div style="min-width:0"><div class="who-name">${c.name?esc(c.name):'<span style="color:var(--muted)">Sem nome</span>'}</div>
+        <div class="who-phone">${fmtPhone(c.phone)} · <span style="color:var(--pink-2)">V${v+1}</span></div></div></div>
+      <div class="bubble">${esc(msgFor(c,nx.i))||'<i>Mensagem vazia</i>'}</div>
+      <a class="btn primary send-big send-next" id="bigSend" href="${waLink(c,nx.i)}" target="_blank" rel="noopener">Abrir no WhatsApp e marcar enviado</a>
+      <div class="row mt" style="justify-content:space-between"><button type="button" class="btn small ghost" id="skipNext">Pular este</button><span class="cool" id="coolTxt"></span></div>`;
+    $('#skipNext').onclick = ()=>{ S.status[c.phone]='skip'; renderAll(); };
+  }
+  // barra do celular
+  const mb = $('#mbSend');
+  $('#mbCount').textContent = `${sent+skip} / ${valid.length} · ${left} faltam`;
+  if(nx){ $('#mbName').textContent = (nx.c.name||fmtPhone(nx.c.phone)); mb.href = waLink(nx.c,nx.i); mb.removeAttribute('aria-disabled'); }
+  else { $('#mbName').textContent = S.contacts.length?'Lista concluída ✓':'Sem contatos'; mb.href='#'; mb.setAttribute('aria-disabled','true'); }
+  applyCool();
+  renderQueue(L);
+  save();
+}
+
+function renderQueue(L){
+  const f = S.filter; const nx = nextItem();
+  const items = L.filter(x=> f==='all' || x.st===f);
+  const ul = $('#queue');
+  if(!items.length){ ul.innerHTML = `<li class="empty">${S.contacts.length?'Nada neste filtro.':'A fila aparece aqui.'}</li>`; return; }
+  const lab = {pend:'Pendente',sent:'Enviado',skip:'Pulado',inv:'Número inválido'};
+  ul.innerHTML = items.map(x=>{
+    const c=x.c; const v=variantOf(x.i);
+    const act = x.st==='inv' ? '' : x.st==='pend'
+      ? `<a class="btn small" href="${waLink(c,x.i)}" target="_blank" rel="noopener" data-send="${x.i}">Enviar</a>`
+      : `<button type="button" class="btn small ghost" data-undo="${x.i}">Desfazer</button>`;
+    return `<li class="q${nx&&nx.i===x.i?' is-next':''}"><div class="avatar">${esc(initials(c))}</div>
+      <div style="min-width:0"><div class="q-top"><span class="q-name">${c.name?esc(c.name):'Sem nome'}</span>
+        <span class="pill ${x.st==='sent'?'sent':x.st==='skip'?'skip':x.st==='inv'?'inv':''}">${lab[x.st]}</span>${x.st!=='inv'?`<span class="pill v">V${v+1}</span>`:''}</div>
+        <div class="q-sub">${fmtPhone(c.phone)} — ${esc(msgFor(c,x.i))}</div></div>
+      <div class="q-act">${act}</div></li>`;
+  }).join('');
+}
+$('#queue').addEventListener('click', e=>{
+  const s = e.target.closest('[data-send]'), u = e.target.closest('[data-undo]');
+  if(s){
+    if(blocker()){ e.preventDefault(); applyCool(); return; }
+    const c=S.contacts[+s.dataset.send]; setTimeout(()=>{ S.status[c.phone]='sent'; startCool(); renderAll(); },60);
+  }
+  if(u){ const c=S.contacts[+u.dataset.undo]; if(S.status[c.phone]==='sent'){ today(); S.day.count=Math.max(0,S.day.count-1); } delete S.status[c.phone]; renderAll(); }
+});
+document.addEventListener('click', e=>{
+  const a = e.target.closest('.send-next'); if(!a) return;
+  unlockAudio();
+  const nx = nextItem();
+  if(!nx || blocker()){ e.preventDefault(); applyCool(); return; }
+  // o link já aponta para o contato atual; marca depois que a navegação começa
+  setTimeout(()=>{ S.status[nx.c.phone]='sent'; startCool(); renderAll(); },60);
+});
+document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{
+  S.filter=b.dataset.f; document.querySelectorAll('.filters button').forEach(x=>x.setAttribute('aria-pressed', x===b)); renderQueue(list()); save();
+}));
+armed($('#btnReset'),'Zerar envios','Toque de novo p/ zerar',()=>{ S.status={}; S.coolUntil=0; S.sinceBreak=0; renderAll(); });
+$('#btnShuffle').addEventListener('click', ()=>{ reseed(); renderAll(); });
+
+/* ---------- Tempo e proteção ---------- */
+const NUMS = {minS:[0,3600],maxS:[0,3600],batchN:[0,500],batchMin:[0,240],dayCap:[0,5000]};
+Object.keys(NUMS).forEach(k=>$('#'+k).addEventListener('change',e=>{
+  const [a,b]=NUMS[k]; S[k]=Math.max(a,Math.min(b,Math.round(+e.target.value||0)));
+  if(S.maxS<S.minS){ if(k==='minS') S.maxS=S.minS; else S.minS=S.maxS; }
+  renderAll();
+}));
+['hFrom','hTo'].forEach(k=>$('#'+k).addEventListener('change',e=>{ S[k]=e.target.value||S[k]; renderAll(); }));
+$('#beep').addEventListener('change',e=>{ S.beep=e.target.checked; unlockAudio(); save(); });
+$('#noRepeat').addEventListener('change',e=>{ S.noRepeat=e.target.checked; renderAll(); });
+$('#optout').addEventListener('change',e=>{ S.optout=e.target.checked; renderAll(); });
+$('#optoutTxt').addEventListener('input',e=>{ S.optoutTxt=e.target.value; renderQueueSide(); renderHealth(); });
+document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{ Object.assign(S,PRESETS[b.dataset.preset]); renderAll(); }));
+
+function todayKey(){ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+function today(){ if(S.day.date!==todayKey()) S.day={date:todayKey(),count:0}; return S.day; }
+function mins(hm){ const [h,m]=String(hm).split(':').map(Number); return (h||0)*60+(m||0); }
+function inHours(){
+  const d=new Date(), n=d.getHours()*60+d.getMinutes(), a=mins(S.hFrom), b=mins(S.hTo);
+  return a<=b ? (n>=a && n<b) : (n>=a || n<b);
+}
+function fmtWait(s){ return s>=60 ? Math.floor(s/60)+'min '+String(s%60).padStart(2,'0')+'s' : s+'s'; }
+function blocker(){
+  if(S.dayCap>0 && today().count>=S.dayCap) return {why:`Limite do dia atingido (${S.dayCap}). Continue amanhã.`, btn:'Limite do dia'};
+  if(!inHours()) return {why:`Fora do horário permitido (${S.hFrom} às ${S.hTo}).`, btn:'Fora do horário'};
+  const left = Math.ceil((S.coolUntil-Date.now())/1000);
+  if(left>0) return {why:(S.coolReason||'Próximo em')+' '+fmtWait(left), btn:'Aguarde '+fmtWait(left), cool:true};
+  return null;
+}
+function startCool(){
+  today().count++;
+  S.sinceBreak = (S.sinceBreak||0)+1;
+  let wait = S.minS + Math.random()*(Math.max(S.maxS,S.minS)-S.minS);
+  S.coolReason = 'Próximo em';
+  if(S.batchN>0 && S.sinceBreak>=S.batchN && S.batchMin>0){ wait = S.batchMin*60; S.sinceBreak=0; S.coolReason='Pausa do lote:'; }
+  S.coolUntil = Date.now() + Math.round(wait)*1000;
+  tick();
+}
+let wasBlocked = false;
+function tick(){ clearInterval(coolTimer); coolTimer=setInterval(applyCool,500); applyCool(); }
+function applyCool(){
+  const b = blocker(); const nx = nextItem();
+  const btns = document.querySelectorAll('.send-next'); const t = $('#coolTxt'); const mb=$('#mbSend');
+  const big = $('#bigSend');
+  if(b && nx){
+    btns.forEach(x=>x.setAttribute('aria-disabled','true'));
+    if(t) t.textContent = b.why;
+    mb.textContent = b.btn; if(big) big.textContent = b.btn;
+    wasBlocked = !!b.cool;
+  } else {
+    if(wasBlocked && nx && S.beep) ding();
+    wasBlocked = false;
+    btns.forEach(x=>{ if(nx) x.removeAttribute('aria-disabled'); });
+    if(t) t.textContent = '';
+    mb.textContent = 'Enviar próximo'; if(big) big.textContent = 'Abrir no WhatsApp e marcar enviado';
+  }
+  const tc=$('#todayCount'); if(tc) tc.textContent = today().count + (S.dayCap?` / ${S.dayCap}`:'');
+}
+let actx = null;
+function unlockAudio(){ try{ if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(e){} }
+function ding(){
+  try{ if(navigator.vibrate) navigator.vibrate([120,60,120]); }catch(e){}
+  try{ if(!actx) return; const t=actx.currentTime;
+    [880,1320].forEach((f,i)=>{ const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; o.type='sine';
+      g.gain.setValueAtTime(0.0001,t+i*.14); g.gain.exponentialRampToValueAtTime(0.25,t+i*.14+.02); g.gain.exponentialRampToValueAtTime(0.0001,t+i*.14+.22);
+      o.connect(g).connect(actx.destination); o.start(t+i*.14); o.stop(t+i*.14+.25); });
+  }catch(e){}
+}
+
+function renderHealth(){
+  const filled = usable().filter(i=>(S.messages[i]||'').trim()).length;
+  const usesName = usable().some(i=>/\{nome\}/i.test(S.messages[i]||''));
+  const left = S.contacts.filter(c=>c.valid && !S.status[c.phone]).length;
+  const items = [
+    [filled>=3, filled>=3 ? `${filled} versões de mensagem alternando` : `Só ${filled} versão(ões) com texto. Use 3 ou mais para variar.`],
+    [usesName && S.personal, usesName && S.personal ? 'Mensagens com o nome do cliente' : 'Coloque {nome} nas mensagens: mensagem personalizada é menos denunciada.'],
+    [S.minS>=15, S.minS>=15 ? `Tempo entre envios de ${S.minS} a ${S.maxS}s` : `Tempo mínimo de ${S.minS}s está curto. Use 15s ou mais.`],
+    [S.batchN>0 && S.batchN<=30 && S.batchMin>0, S.batchN>0 && S.batchMin>0 ? `Pausa de ${S.batchMin} min a cada ${S.batchN} envios` : 'Sem pausa entre lotes. Ative para dar respiro ao número.'],
+    [S.dayCap>0 && S.dayCap<=200, S.dayCap>0 ? (S.dayCap<=200 ? `Limite de ${S.dayCap} por dia` : `Limite de ${S.dayCap} por dia é alto para um número comum.`) : 'Sem limite diário. Defina um para não chamar atenção.'],
+    [S.optout, S.optout ? 'Linha de descadastro ativada' : 'Sem opção de descadastro. Quem não quer receber acaba denunciando.']
+  ];
+  if(S.dayCap>0 && left>S.dayCap) items.push([true, `Sua lista leva cerca de ${Math.ceil(left/S.dayCap)} dias no limite atual.`]);
+  $('#health').innerHTML = items.map(([ok,t])=>`<div class="hl${ok?'':' w'}"><i></i><span>${esc(t)}</span></div>`).join('');
+  const avg = (S.minS+S.maxS)/2, per = S.batchN>0 ? (S.batchN*avg + S.batchMin*60)/S.batchN : avg;
+  $('#paceSub').textContent = `~${Math.max(1,Math.round(3600/Math.max(per,1)))} por hora`;
+}
+
+/* botão que pede um segundo toque para confirmar */
+function armed(btn, label, armedLabel, fn){
+  let tmr; btn.textContent = label;
+  btn.addEventListener('click', ()=>{
+    if(btn.classList.contains('armed')){ clearTimeout(tmr); btn.classList.remove('armed'); btn.textContent=label; fn(); return; }
+    btn.classList.add('armed'); btn.textContent=armedLabel;
+    tmr = setTimeout(()=>{ btn.classList.remove('armed'); btn.textContent=label; },3000);
+  });
+}
+
+/* ---------- Render geral ---------- */
+function renderAll(){
+  $('#sampleBanner').hidden = !S.isSample || !S.contacts.length;
+  // colunas
+  const cp = $('#colPick');
+  if(S.headers && S.headers.length>1 && !S.isSample){
+    cp.hidden=false;
+    const opts = (sel,none)=> (none?`<option value="-1">— sem nome —</option>`:'') + S.headers.map((h,i)=>`<option value="${i}"${i===sel?' selected':''}>${esc(h||('Coluna '+(i+1)))}</option>`).join('');
+    $('#selName').innerHTML = opts(S.nameCol,true); $('#selPhone').innerHTML = opts(S.phoneCol,false);
+  } else cp.hidden=true;
+  // resumo
+  const tot=S.contacts.length, inv=S.contacts.filter(c=>!c.valid).length, named=S.contacts.filter(c=>c.name).length;
+  $('#summary').innerHTML = tot ? `<span class="chip"><b>${tot}</b> números</span><span class="chip"><b>${named}</b> com nome</span>`
+    + (inv?`<span class="chip bad"><b>${inv}</b> inválidos</span>`:'') + (S.dups?`<span class="chip"><b>${S.dups}</b> duplicados removidos</span>`:'') : '';
+  // controles
+  $('#personal').checked=S.personal; $('#firstOnly').checked=S.firstOnly; $('#fallback').value=S.fallback;
+  $('#firstOnly').closest('label').style.opacity = S.personal?1:.45; $('#firstOnly').disabled=!S.personal;
+  $('#fbWrap').querySelector('.label').textContent = S.personal ? 'Quando o contato não tiver nome, usar' : 'No lugar de {nome}, usar';
+  $('#ddi').value=S.ddi;
+  ['minS','maxS','batchN','batchMin','dayCap','hFrom','hTo'].forEach(k=>{ const el=$('#'+k); if(document.activeElement!==el) el.value=S[k]; });
+  $('#beep').checked=S.beep; $('#noRepeat').checked=S.noRepeat; $('#optout').checked=S.optout;
+  if(document.activeElement!==$('#optoutTxt')) $('#optoutTxt').value=S.optoutTxt;
+  $('#optoutTxt').hidden=!S.optout;
+  $('#noRepeat').closest('label').hidden = S.mode!=='rand';
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.mode===S.mode));
+  document.querySelectorAll('.filters button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===S.filter));
+  $('#btnShuffle').hidden = S.mode!=='rand';
+  renderMsgs();
+  renderQueueSide();
+  renderHealth();
+}
+
+load();
+if(!S.contacts.length && S.isSample) loadSample();
+renderAll();
+tick();
+
+/* ---------- App instalável ---------- */
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let dismissed = false; try{ dismissed = localStorage.getItem(KEY+'-noinstall')==='1'; }catch(e){}
+let deferred = null;
+window.addEventListener('beforeinstallprompt', e=>{
+  e.preventDefault(); deferred = e;
+  if(!dismissed && !standalone) $('#installBar').hidden = false;
+});
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+if(isIOS && !standalone && !dismissed){
+  $('#installTxt').textContent = 'Para instalar no iPhone: toque em Compartilhar e depois em “Adicionar à Tela de Início”.';
+  $('#btnInstall').hidden = true; $('#installBar').hidden = false;
+}
+$('#btnInstall').addEventListener('click', async ()=>{
+  if(!deferred) return; deferred.prompt();
+  try{ await deferred.userChoice; }catch(e){}
+  deferred = null; $('#installBar').hidden = true;
+});
+$('#btnInstallX').addEventListener('click', ()=>{ $('#installBar').hidden = true; try{ localStorage.setItem(KEY+'-noinstall','1'); }catch(e){} });
+window.addEventListener('appinstalled', ()=>{ $('#installBar').hidden = true; });
+})();
+</script>
+</body>
+</html>
