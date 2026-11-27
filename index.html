@@ -125,7 +125,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--pink);outline:none}
 .send-big{width:100%;margin-top:14px;padding:15px 16px;font-size:16px;border-radius:12px}
 .cool{font-family:var(--mono);font-size:13px}
 .prog{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:6px}
-.prog i{display:block;height:100%;background:var(--pink);width:0;transition:width .3s}
+.prog i{display:block;height:100%;background:var(--pink);width:100%;transform:scaleX(0);transform-origin:left;transition:transform .3s}
 .progline{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:16px}
 .progline b{font-family:var(--mono);color:var(--fg);font-weight:500}
 .filters{display:flex;gap:6px;margin:16px 0 10px;flex-wrap:wrap}
@@ -644,7 +644,7 @@ function renderQueueSide(){
   const left = valid.filter(x=>x.st==='pend').length, skip = valid.length - sent - left;
   $('#stTotal').textContent = valid.length; $('#stSent').textContent = sent; $('#stLeft').textContent = left;
   $('#pDone').textContent = sent+skip; $('#pTotal').textContent = valid.length;
-  $('#pBar').style.width = valid.length ? ((sent+skip)/valid.length*100)+'%' : '0';
+  $('#pBar').style.transform = 'scaleX(' + (valid.length ? (sent+skip)/valid.length : 0) + ')';
 
   const nx = nextItem(); const card = $('#nextCard');
   card.hidden = autoMode();
