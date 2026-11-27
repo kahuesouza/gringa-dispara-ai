@@ -177,7 +177,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--pink);outline:none}
 .auto-state{display:flex;flex-direction:column;gap:2px}
 .auto-state b{font-size:16px}
 .auto-state span{font-size:13px;color:var(--muted);font-family:var(--mono)}
-.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .modes button{display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;min-width:0;transition:border-color .15s,background .15s}
 .modes button b{font-family:var(--display);font-weight:600;font-size:14px}
 .modes button span{font-size:12px;color:var(--muted);line-height:1.4}
@@ -333,7 +333,6 @@ textarea:focus,input:focus,select:focus{border-color:var(--pink);outline:none}
         <div class="modes" role="radiogroup" aria-label="Forma de envio">
           <button type="button" role="radio" data-send="manual"><b>Manual</b><span>Você toca em enviar no WhatsApp. Não precisa de servidor.</span></button>
           <button type="button" role="radio" data-send="qr"><b>QR Code</b><span>Conecta seu número e envia sozinho. Grátis, mas pode bloquear.</span></button>
-          <button type="button" role="radio" data-send="meta"><b>API oficial</b><span>WhatsApp Business da Meta. Sem risco de bloqueio, paga por conversa.</span></button>
         </div>
         <p class="note mt" id="modeManualNote">Cada envio abre o WhatsApp com a mensagem pronta. Funciona em qualquer celular ou computador, sem configurar nada.</p>
         <div id="connSetup" class="mt">
@@ -351,37 +350,13 @@ textarea:focus,input:focus,select:focus{border-color:var(--pink);outline:none}
             <li>Aponte a câmera para este QR Code</li>
           </ol>
         </div>
-        <div id="metaSetup" class="mt" hidden>
-          <p class="note" style="margin-top:0">Dados do WhatsApp Business na Meta (developers.facebook.com → seu app → WhatsApp → Configuração da API). O token fica guardado só no servidor.</p>
-          <label class="label" for="metaPhoneId">ID do número de telefone</label>
-          <input type="text" id="metaPhoneId" inputmode="numeric" placeholder="ex.: 109876543210987" autocomplete="off">
-          <label class="label mt" for="metaToken">Token de acesso</label>
-          <input type="password" id="metaToken" placeholder="token permanente do usuário do sistema" autocomplete="off">
-          <div class="row mt"><button class="btn primary" id="btnMetaSave" type="button">Validar e salvar</button></div>
-        </div>
         <div id="connOK" class="mt" hidden>
           <div class="next-who"><div class="avatar" style="border-color:var(--ok);color:var(--ok)">✓</div>
             <div style="min-width:0"><div class="who-name" id="connName">Conectado</div><div class="who-phone" id="connPhone"></div></div></div>
         </div>
-        <div id="metaTpl" class="mt" hidden>
-          <div class="seg" role="group" aria-label="Tipo de mensagem na API oficial">
-            <button type="button" data-meta="tpl">Modelo aprovado</button>
-            <button type="button" data-meta="free">Texto livre</button>
-          </div>
-          <div id="tplFields" class="mt">
-            <div class="cols">
-              <div><label class="label" for="tplName">Nome do modelo</label><input type="text" id="tplName" placeholder="ex.: novidade_cliente" autocomplete="off"></div>
-              <div><label class="label" for="tplLang">Idioma</label><input type="text" id="tplLang" value="pt_BR" autocomplete="off"></div>
-            </div>
-            <label class="toggle mt"><input type="checkbox" id="tplUseName" checked> O modelo tem {{1}} para o nome do cliente</label>
-            <p class="note">A Meta só deixa iniciar conversa com modelo aprovado. As versões de mensagem da etapa 2 não são usadas aqui.</p>
-          </div>
-          <p class="note" id="freeNote" hidden>Texto livre só chega para quem falou com o número nas últimas 24 horas. Usa as versões da etapa 2.</p>
-        </div>
         <p class="note mt" id="connMsg" hidden></p>
         <div class="row mt" id="connActs" hidden>
           <button class="btn small ghost danger" id="btnLogout" type="button">Desconectar número</button>
-          <button class="btn small ghost danger" id="btnMetaClear" type="button">Remover token</button>
           <button class="btn small ghost" id="btnChangeSrv" type="button">Trocar servidor</button>
         </div>
       </section>
@@ -446,10 +421,10 @@ let S = {
   minS:25, maxS:60, batchN:15, batchMin:8, dayCap:80, hFrom:'08:00', hTo:'20:00',
   beep:true, noRepeat:true, optout:false, optoutTxt:'Se não quiser mais receber, é só responder SAIR.',
   coolUntil:0, coolReason:'', sinceBreak:0, day:{date:'',count:0},
-  srvUrl:'', srvKey:'', sendMode:'manual', metaFree:false, tplName:'', tplLang:'pt_BR', tplUseName:true
+  srvUrl:'', srvKey:'', sendMode:'manual'
 };
 let live = {state:'off', me:null, campaign:null, meta:null, srvOk:false};
-const autoMode = () => (S.sendMode==='qr' && live.state==='open') || (S.sendMode==='meta' && live.srvOk && !!(live.meta && live.meta.configured));
+const autoMode = () => S.sendMode==='qr' && live.state==='open';
 const PRESETS = {
   seguro:{minS:45,maxS:120,batchN:10,batchMin:15,dayCap:40},
   normal:{minS:25,maxS:60,batchN:15,batchMin:8,dayCap:80},
@@ -863,34 +838,24 @@ async function api(path, method='GET', body){
 }
 function connMsg(t){ const el=$('#connMsg'); el.hidden=!t; el.textContent=t||''; }
 function renderConn(){
+  if(S.sendMode!=='qr') S.sendMode='manual';
   const m = S.sendMode, st = live.state;
   document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-checked', b.dataset.send===m));
   const needSrv = m!=='manual' && !live.srvOk;
   $('#modeManualNote').hidden = m!=='manual';
   $('#connSetup').hidden = !needSrv;
   $('#connQR').hidden = !(m==='qr' && live.srvOk && st==='qr');
-  const metaOk = !!(live.meta && live.meta.configured);
-  $('#metaSetup').hidden = !(m==='meta' && live.srvOk && !metaOk);
-  $('#metaTpl').hidden = !(m==='meta' && live.srvOk && metaOk);
-  $('#tplFields').hidden = S.metaFree; $('#freeNote').hidden = !S.metaFree;
-  document.querySelectorAll('[data-meta]').forEach(b=>b.setAttribute('aria-pressed', (b.dataset.meta==='free')===S.metaFree));
   const ok = autoMode();
   $('#connOK').hidden = !ok;
   if(ok && m==='qr' && live.me){ $('#connName').textContent = live.me.name || 'WhatsApp conectado'; $('#connPhone').textContent = fmtPhone(live.me.id||''); }
-  if(ok && m==='meta'){ $('#connName').textContent = live.meta.name || 'API oficial conectada'; $('#connPhone').textContent = live.meta.phone || ''; }
   $('#connActs').hidden = m==='manual' || !live.srvOk;
   $('#btnLogout').hidden = !(m==='qr' && st==='open');
-  $('#btnMetaClear').hidden = !(m==='meta' && metaOk);
   const waiting = m==='qr' && live.srvOk && ['qr','connecting','starting'].includes(st);
   $('#connDot').className = 'dot' + (m==='manual'||ok ? ' on' : waiting ? ' wait' : '');
   $('#connState').textContent = m==='manual' ? 'pronto' : !live.srvOk ? (live.state==='error'?'sem resposta':'sem servidor')
-    : m==='meta' ? (metaOk?'conectado':'falta o token')
     : ({qr:'aguardando leitura',connecting:'conectando…',starting:'iniciando…',open:'conectado',off:'iniciando…'}[st]||st);
   if(document.activeElement!==$('#srvUrl')) $('#srvUrl').value = S.srvUrl;
   if(document.activeElement!==$('#srvKey')) $('#srvKey').value = S.srvKey;
-  if(document.activeElement!==$('#tplName')) $('#tplName').value = S.tplName;
-  if(document.activeElement!==$('#tplLang')) $('#tplLang').value = S.tplLang;
-  $('#tplUseName').checked = S.tplUseName;
 }
 async function poll(){
   clearTimeout(pollT);
@@ -898,7 +863,7 @@ async function poll(){
   const wasAuto = autoMode(), wasSt = live.state;
   try{
     const j = await api('/status' + (S.sendMode==='qr'?'?mode=qr':''));
-    live.srvOk = true; live.state = j.conn.state; live.me = j.conn.me; live.meta = j.meta; live.campaign = j.campaign;
+    live.srvOk = true; live.state = j.conn.state; live.me = j.conn.me; live.campaign = j.campaign;
     if(j.conn.qr) $('#qrImg').src = j.conn.qr;
     connMsg(S.sendMode==='qr' ? (j.conn.error||'') : '');
     const running = live.campaign && ['running','paused'].includes(live.campaign.status);
@@ -915,19 +880,6 @@ document.querySelectorAll('.modes button').forEach(b=>b.addEventListener('click'
   if(S.sendMode===b.dataset.send) return;
   S.sendMode = b.dataset.send; connMsg(''); save(); renderConn(); poll();
 }));
-document.querySelectorAll('[data-meta]').forEach(b=>b.addEventListener('click',()=>{ S.metaFree = b.dataset.meta==='free'; save(); renderConn(); renderAuto(); }));
-$('#tplName').addEventListener('input',e=>{ S.tplName=e.target.value.trim(); save(); renderAuto(); });
-$('#tplLang').addEventListener('input',e=>{ S.tplLang=e.target.value.trim()||'pt_BR'; save(); });
-$('#tplUseName').addEventListener('change',e=>{ S.tplUseName=e.target.checked; save(); });
-$('#btnMetaSave').addEventListener('click', async ()=>{
-  const phoneId=$('#metaPhoneId').value.trim(), token=$('#metaToken').value.trim();
-  if(!phoneId||!token){ connMsg('Preencha o ID do número e o token.'); return; }
-  const b=$('#btnMetaSave'); b.textContent='Validando…'; b.setAttribute('aria-disabled','true');
-  try{ live.meta = await api('/meta/config','POST',{phoneId,token}); $('#metaToken').value=''; connMsg(''); }
-  catch(e){ connMsg(e.message); }
-  b.textContent='Validar e salvar'; b.removeAttribute('aria-disabled'); renderConn(); renderAll();
-});
-armed($('#btnMetaClear'),'Remover token','Toque de novo p/ remover', async ()=>{ try{ live.meta = await api('/meta/clear','POST'); }catch(e){ connMsg(e.message); } renderConn(); renderAll(); });
 async function syncItems(){
   const j = await api('/campaign'); lastItemsSync = Date.now();
   const map = {sent:'sent', no_wa:'nowa', error:'err', cancelled:null};
@@ -982,12 +934,10 @@ async function autoPrimary(){
 }
 async function autoStart(){
   computeAssign();
-  const items = S.contacts.map((c,i)=>({c,i})).filter(x=>x.c.valid && !S.status[x.c.phone]).map(x=>({phone:x.c.phone, text:msgFor(x.c,x.i), name:nameFor(x.c)}));
+  const items = S.contacts.map((c,i)=>({c,i})).filter(x=>x.c.valid && !S.status[x.c.phone]).map(x=>({phone:x.c.phone, text:msgFor(x.c,x.i)}));
   if(!items.length) return;
-  if(S.sendMode==='meta' && !S.metaFree && !S.tplName){ connMsg('Informe o nome do modelo aprovado na Meta.'); $('#tplName').focus(); return; }
   try{
-    live.campaign = await api('/campaign','POST',{ items, provider: S.sendMode==='meta'?'meta':'qr', settings:{minS:S.minS,maxS:S.maxS,batchN:S.batchN,batchMin:S.batchMin,dayCap:S.dayCap,hFrom:S.hFrom,hTo:S.hTo,
-      metaFree:S.metaFree, tplName:S.tplName, tplLang:S.tplLang, tplUseName:S.tplUseName, fallback:S.fallback} });
+    live.campaign = await api('/campaign','POST',{ items, provider:'qr', settings:{minS:S.minS,maxS:S.maxS,batchN:S.batchN,batchMin:S.batchMin,dayCap:S.dayCap,hFrom:S.hFrom,hTo:S.hTo} });
     renderAll(); poll();
   }catch(e){ connMsg(e.message); }
 }
